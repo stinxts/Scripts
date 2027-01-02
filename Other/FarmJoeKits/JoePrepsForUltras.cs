@@ -59,12 +59,6 @@ public class JoePrepsForUltras
     private static readonly CoreAOR AOR = new();
     private static readonly CoreHollowbornStory Hollowborn = new();
 
-    public enum BoostGearPolicy
-    {
-        UpgradeIfBetter,
-        KeepEquippedGear,
-    }
-
     public string OptionsStorage = "JoePrepsForUltras";
     public bool DontPreconfigure = true;
     public List<IOption> Options = new()
@@ -75,14 +69,6 @@ public class JoePrepsForUltras
             "Joining the Legion needs the Undead Warrior armor, which costs 1,200 AC. Skua still asks you to confirm the purchase.\n"
                 + "Disabled: an account that does not own it skips the Legion and Legion Revenant.",
             false
-        ),
-        new Option<BoostGearPolicy>(
-            "BoostGearPolicy",
-            "Boost Gear Policy",
-            "UpgradeIfBetter: equips the owned Weapon/Armor/Cape/Helm with the highest damage boost during the farm.\n"
-                + "KeepEquippedGear: keeps your equipped Weapon/Armor/Cape/Helm during the farm.\n"
-                + "Solo/Farm gear set in the CoreBots options is always used.",
-            BoostGearPolicy.UpgradeIfBetter
         ),
         // Read by UnlockForgeEnhancements from the running script's options.
         new Option<bool>("UseGold", "Use Gold", "Speed the Blacksmithing reputation grind up with Gold?", false),
@@ -123,7 +109,7 @@ public class JoePrepsForUltras
     {
         (string Name, Action Run)[] stages =
         {
-            ("Bank and gear", RunBankAndGear),
+            ("Bank", RunBank),
             ("Blade of Awe", RunBladeOfAwe),
             ("Forge Helm", Forge.ForgeHelmEnhancement),
             ("StoneCrusher and ArchPaladin", RunStoneCrusherAndArchPaladin),
@@ -169,7 +155,7 @@ public class JoePrepsForUltras
     #endregion Entry point
 
     #region Gear, classes and enhancements
-    private void RunBankAndGear()
+    private void RunBank()
     {
         List<string> keep = new();
         // Needed by Iadoa (2519) and Lord of Order day 5.
@@ -180,7 +166,6 @@ public class JoePrepsForUltras
             keep.Add(house.Name);
 
         BankAllCore.BankAll(inventory: true, house: true, bankNonAc: false, blackList: string.Join(",", keep));
-        EquipBestBoostGear();
     }
 
     // Solo/Farm/Dodge class from CoreBots options, or the best one owned (FarmerJoe's lists), at Rank 10.
@@ -287,14 +272,13 @@ public class JoePrepsForUltras
     }
     #endregion Gear, classes and enhancements
 
-    #region Weapon and boost gear
+    #region Weapon
     // UltrasLW stops unless a worn weapon or armor gives +30% damage to everything.
     private void RunUltraWeapon()
     {
         ReachLevel(80);
         if (FindUltraDamageItem() == null)
             BBoA.GetBBoA();
-        EquipBestBoostGear();
     }
 
     private static IEnumerable<InventoryItem> OwnedItems() =>
@@ -328,31 +312,6 @@ public class JoePrepsForUltras
             EquipGear(item);
     }
 
-    private static void EquipBestBoostGear()
-    {
-        if (Bot.Config!.Get<BoostGearPolicy>("BoostGearPolicy") == BoostGearPolicy.KeepEquippedGear)
-            return;
-
-        Func<InventoryItem, bool>[] slots =
-        {
-            IsWeapon,
-            i => i.Category == ItemCategory.Armor,
-            i => i.Category == ItemCategory.Cape,
-            i => i.Category == ItemCategory.Helm,
-        };
-        foreach (Func<InventoryItem, bool> slot in slots)
-        {
-            List<InventoryItem> items = OwnedItems().Where(slot).ToList();
-            float worn = items.Where(i => i.Equipped).Select(DamageBoost).DefaultIfEmpty(0f).Max();
-            InventoryItem? best = items
-                .Where(i => !i.Upgrade || Core.IsMember)
-                .OrderByDescending(DamageBoost)
-                .FirstOrDefault();
-            if (best != null && !best.Equipped && DamageBoost(best) > Math.Max(worn, 1f))
-                EquipGear(best);
-        }
-    }
-
     private static void EquipGear(InventoryItem item)
     {
         Core.Unbank(item.ID);
@@ -374,7 +333,7 @@ public class JoePrepsForUltras
         Core.Equip(item.ID);
         Bot.Wait.ForTrue(() => Bot.Inventory.IsEquipped(item.ID), 20);
     }
-    #endregion Weapon and boost gear
+    #endregion Weapon
 
     #region Legion
     private static bool OwnsUndeadWarrior() => Core.CheckInventory(UndeadWarrior, toInv: false);
