@@ -8844,7 +8844,9 @@ public class CoreBots
         // Attempt to equip the item up to 5 times
         for (int attempt = 0; attempt < 5; attempt++)
         {
-            if (Bot.Inventory.Items.Any(x => x != null && x.ID == item.ID && x.Equipped))
+            // Not the item's own Equipped flag: for a class it can stay on after the server equipped another one,
+            // and then nothing was ever sent and EquipClass looped forever.
+            if (Bot.Inventory.IsEquipped(item.ID))
                 break;
 
             if (Bot.Player.InCombat)
