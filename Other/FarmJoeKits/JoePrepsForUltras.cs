@@ -534,6 +534,8 @@ public class JoePrepsForUltras
 
         // Required by quest 9560.
         Farm.BlacksmithingREP(10, Bot.Config!.Get<bool>("UseGold"));
+        // Forge.Ravenous loads the shop from the current map.
+        Core.Join("fiendshard");
         Forge.Ravenous();
         if (QuestDone(9560))
             EnhanceCurrentClass();
