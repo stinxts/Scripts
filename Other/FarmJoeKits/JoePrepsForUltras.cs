@@ -675,7 +675,22 @@ public class JoePrepsForUltras
         if (TrackedQuests.Any(QuestDone))
         {
             Core.Logger("Relogging once to read the real story progress.");
-            Core.Relogin("reading real story progress");
+            // Core.Relogin does not log out: while still in game it only joins /house and nothing is read again.
+            bool autoRelogin = Bot.Options.AutoRelogin;
+            Bot.Options.AutoRelogin = false;
+            try
+            {
+                Bot.Servers.Logout();
+                Bot.Wait.ForTrue(() => !Bot.Player.LoggedIn, 20);
+                Core.Relogin("reading real story progress");
+            }
+            finally
+            {
+                Bot.Options.AutoRelogin = autoRelogin;
+            }
+            if (Bot.ShouldExit)
+                return;
+
             // The relog empties the bank list, and every ownership check reads it.
             if (Bot.Flash.GetGameObject("ui.mcPopup.currentLabel") != "\"Bank\"")
                 Bot.Bank.Open();
