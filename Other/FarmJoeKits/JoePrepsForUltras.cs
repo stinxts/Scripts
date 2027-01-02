@@ -572,7 +572,10 @@ public class JoePrepsForUltras
         InventoryItem? house = FindHouse();
         if (house != null && !IsHouseEquipped())
         {
-            Core.Equip(house.ID);
+            Core.Unbank(house.ID);
+            Core.JumpWait();
+            // Core.Equip only looks in the inventory, where houses are not listed.
+            Bot.Send.Packet($"%xt%zm%equipItem%{Bot.Map.RoomID}%{house.ID}%");
             Bot.Wait.ForTrue(IsHouseEquipped, 20);
         }
 
@@ -580,7 +583,8 @@ public class JoePrepsForUltras
     }
 
     private static InventoryItem? FindHouse() =>
-        Bot.House?.Items?
+        (Bot.House?.Items ?? Enumerable.Empty<InventoryItem>())
+            .Concat(Bot.Bank?.Items ?? Enumerable.Empty<InventoryItem>())
             .Where(i => i != null && i.Category == ItemCategory.House)
             .OrderByDescending(i => i.Equipped)
             .FirstOrDefault();
@@ -657,6 +661,7 @@ public class JoePrepsForUltras
     #region Real story progress
     // CoreBots.Join raises some story slots in the client to open maps (/manacradle, /ultratyndarius,
     // /championdrakath...). These are the server values of the slots this script decides from.
+    // Quest turn-in events arrive on another thread: always lock it.
     private readonly Dictionary<int, int> _realSlots = new();
 
     // 13 Lords of Chaos (slots 117 and 182), Tyndarius (409 and 412) and Shadows of War (471 and 488).
@@ -682,7 +687,11 @@ public class JoePrepsForUltras
         {
             Quest? quest = Core.EnsureLoad(questId);
             if (quest != null && quest.Slot > 0)
-                _realSlots[quest.Slot] = ClientSlot(quest.Slot);
+            {
+                int value = ClientSlot(quest.Slot);
+                lock (_realSlots)
+                    _realSlots[quest.Slot] = value;
+            }
         }
         Bot.Events.QuestTurnedIn += OnQuestTurnedIn;
     }
@@ -690,13 +699,21 @@ public class JoePrepsForUltras
     private void OnQuestTurnedIn(int questId)
     {
         Quest? quest = Bot.Quests.Tree?.FirstOrDefault(q => q != null && q.ID == questId);
-        if (quest != null && _realSlots.TryGetValue(quest.Slot, out int known) && quest.Value > known)
-            _realSlots[quest.Slot] = quest.Value;
+        if (quest == null)
+            return;
+
+        lock (_realSlots)
+            if (_realSlots.TryGetValue(quest.Slot, out int known) && quest.Value > known)
+                _realSlots[quest.Slot] = quest.Value;
     }
 
     private void RestoreRealSlots()
     {
-        foreach ((int slot, int value) in _realSlots.ToArray())
+        KeyValuePair<int, int>[] slots;
+        lock (_realSlots)
+            slots = _realSlots.ToArray();
+
+        foreach ((int slot, int value) in slots)
             if (ClientSlot(slot) != value)
                 Bot.Quests.UpdateQuest(value, slot);
     }
@@ -704,9 +721,11 @@ public class JoePrepsForUltras
     private bool StoryDone(int questId)
     {
         Quest? quest = Core.EnsureLoad(questId);
-        return quest != null && _realSlots.TryGetValue(quest.Slot, out int real)
-            ? real >= quest.Value
-            : QuestDone(questId);
+        if (quest != null)
+            lock (_realSlots)
+                if (_realSlots.TryGetValue(quest.Slot, out int real))
+                    return real >= quest.Value;
+        return QuestDone(questId);
     }
     #endregion Real story progress
 
