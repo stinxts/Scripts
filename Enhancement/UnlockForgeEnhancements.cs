@@ -1086,7 +1086,7 @@ public class UnlockForgeEnhancements
         Farm.Experience();
         PFS.Storyline();
 
-        Adv.BuyItem(Bot.Map.Name, 2411, "Gluttonous Maw");
+        Adv.BuyItem("fiendshard", 2411, "Gluttonous Maw");
         if (Core.CheckInventory("Gluttonous Maw"))
             Core.ChainComplete(9560);
         else

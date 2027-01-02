@@ -359,7 +359,7 @@ public class PrimeFiendShard
             if (Core.CheckInventory("Roentgenium of Nulgath", 10))
             { // Ensure requirements are unbanked
                 Quest? quest = Core.InitializeWithRetries(() => Core.EnsureLoad(9559));
-                Core.Unbank(Core.EnsureLoad(8916).Requirements.Select(x => x.ID).ToArray());
+                Core.Unbank(quest!.Requirements.Select(x => x.ID).ToArray());
                 Core.EnsureComplete(9559);
             }
             else

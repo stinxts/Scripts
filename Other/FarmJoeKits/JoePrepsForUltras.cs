@@ -1,13 +1,14 @@
 /*
 name: Joe Preps For Ultras
-description: Solo preparation for the UltrasLW scripts: only the classes, enhancements, weapon and stories they need. Lord of Order is daily locked: 10 quests, one per day, so run this script once a day until you have it.
-tags: joe, solo, ultra, ultras, boss, prep, preparation, lonewolf, LR, SC, AP, LoO, VDK
+description: Solo preparation for the UltrasLW scripts: first the bare minimum (level 100, 30% weapon, Awe, every forge helm and cape, classes, stories), then the recommended gear (40% weapon, Valiance, Ravenous). Lord of Order, Valiance and Ravenous are daily locked: run this script once a day until the report says everything is done.
+tags: joe, solo, ultra, ultras, boss, prep, preparation, lonewolf, LR, SC, AP, LoO, VDK, valiance, ravenous, archfiend, level
 */
 #region includes
 //cs_include Scripts/CoreBots.cs
 //cs_include Scripts/CoreFarms.cs
 //cs_include Scripts/CoreAdvanced.cs
 //cs_include Scripts/CoreStory.cs
+//cs_include Scripts/CoreDailies.cs
 //cs_include Scripts/Other/FarmJoeKits/CoreFarmerJoe.cs
 //cs_include Scripts/Tools/BankAllItems.cs
 //cs_include Scripts/Enhancement/UnlockForgeEnhancements.cs
@@ -16,6 +17,13 @@ tags: joe, solo, ultra, ultras, boss, prep, preparation, lonewolf, LR, SC, AP, L
 //cs_include Scripts/Other/Classes/REP-based/StoneCrusher.cs
 //cs_include Scripts/Other/Classes/VerusDoomKnight.cs
 //cs_include Scripts/Other/Weapons/BurningBladeOfAbezeth.cs
+//cs_include Scripts/Other/Classes/DragonOfTime.cs
+//cs_include Scripts/Other/Armor/FireChampionsArmor.cs
+//cs_include Scripts/Good/BLoD/CoreBLOD.cs
+//cs_include Scripts/Hollowborn/MergeShops/ShadowrealmMerge.cs
+//cs_include Scripts/Nation/VHL/CoreVHL.cs
+//cs_include Scripts/Nation/Various/PrimeFiendShard.cs
+//cs_include Scripts/Seasonal/StaffBirthdays/Nulgath/TempleDelveMerge.cs
 //cs_include Scripts/Legion/CoreLegion.cs
 //cs_include Scripts/Legion/Revenant/CoreLR.cs
 //cs_include Scripts/Story/LordsofChaos/Core13LoC.cs
@@ -42,6 +50,7 @@ public class JoePrepsForUltras
     private static readonly CoreAdvanced Adv = new();
     private static readonly CoreFarms Farm = new();
     private static readonly CoreStory Story = new();
+    private static readonly CoreDailies Daily = new();
     private static readonly CoreFarmerJoe CFJ = new();
     private static readonly BankAllItems BankAllCore = new();
     private static readonly UnlockForgeEnhancements Forge = new();
@@ -50,6 +59,13 @@ public class JoePrepsForUltras
     private static readonly StoneCrusher SC = new();
     private static readonly VerusDoomKnightClass VDK = new();
     private static readonly BurningBladeOfAbezeth BBoA = new();
+    private static readonly DragonOfTime DOT = new();
+    private static readonly FireChampionsArmor FCA = new();
+    private static readonly CoreBLOD BLOD = new();
+    private static readonly ShadowrealmMerge SRM = new();
+    private static readonly CoreVHL VHL = new();
+    private static readonly PrimeFiendShard PFS = new();
+    private static readonly TempleDelveMerge TDM = new();
     private static readonly CoreLegion Legion = new();
     private static readonly CoreLR LR = new();
     private static readonly Core13LoC LOC = new();
@@ -71,17 +87,56 @@ public class JoePrepsForUltras
             false
         ),
         // Read by UnlockForgeEnhancements from the running script's options.
-        new Option<bool>("UseGold", "Use Gold", "Speed the Blacksmithing reputation grind up with Gold?", false),
+        new Option<bool>(
+            "UseGold",
+            "Blacksmithing: use Gold",
+            "Speed the Blacksmithing reputation grind up with Gold (500k vouchers)?\n"
+                + "Disabled: farms the reputation quests instead.",
+            false
+        ),
+        new Option<bool>(
+            "AlchemyUseGold",
+            "Alchemy: use Gold",
+            "Speed the Alchemy reputation grind up by buying the reagents with Gold?\n"
+                + "Disabled: farms the reagents in /lair instead. The Dragon Runestones are bought with Gold either way.",
+            false
+        ),
+        // Read by UnlockForgeEnhancements after Vim, Examen, Anima and Pneuma.
+        new Option<bool>(
+            "SellQuestClass",
+            "Sell quest classes",
+            "Sell Rogue, Healer, Warrior and Mage after the forge helm quests that need them?",
+            false
+        ),
+        // Read by CoreVHL.
+        new Option<bool>(
+            "SparrowMethod",
+            "Use Sparrow's Blood Method",
+            "Void Highlord: get an additional Elders' Blood per day with \"Assisting Crag and Bamboozle\".\n"
+                + "Legend only, and needs Crag and Bamboozle. Not done if you don't meet the conditions.",
+            true
+        ),
         CoreBots.Instance.SkipOptions,
     };
 
-    private const int UltraLevel = 90;
+    private const int UltraLevel = 100;
+    private const int ForgeQuestLevel = 90;
+    private const int SpellCraftingRank = 9;
+    private const int AlchemyRank = 10;
+    // Some scripts buy cheap items without farming the gold first: kept in hand before those stages.
+    private const int MinimumGold = 1_000_000;
     private const int Rank10ClassPoints = 302500;
     private const float UltraDamageBoost = 1.30f;
+    private const float RecommendedDamageBoost = 1.40f;
     private const string UndeadWarrior = "Undead Warrior";
     private const int UndeadWarriorCost = 1200;
     private const string LegionRevenant = "Legion Revenant";
     private const string LordOfOrderClass = "Lord of Order";
+    private const string VoidHighlord = "Void Highlord";
+    private const string Roentgenium = "Roentgenium of Nulgath";
+    private const string ScrollFragment = "Dage's Scroll Fragment";
+    private const string VoidNationCaster = "Void Nation Caster";
+    private static readonly string[] ArchFiendArmors = { "Infernal ArchFiend", "Celestial ArchFiend" };
     #endregion Dependencies & Options
 
     #region Entry point
@@ -99,14 +154,19 @@ public class JoePrepsForUltras
         {
             Bot.Events.QuestTurnedIn -= OnQuestTurnedIn;
             Core.SetOptions(false);
-            // CoreBots puts the gear worn before the bot back on; UltrasLW needs the +30% item worn.
+            // CoreBots puts the gear worn before the bot back on; UltrasLW needs the damage gear worn.
             if (finished)
-                EquipUltraDamageItem();
+                EquipUltraGear();
         }
     }
 
     private void RunStages()
     {
+        Core.Logger("Ultra Prep has two parts. BARE MINIMUM: level 100, +30% weapon, Awe enhancements, every forge helm "
+            + $"and cape, SpellCrafting rank {SpellCraftingRank}, Alchemy rank {AlchemyRank}, classes and stories.");
+        Core.Logger("RECOMMENDED, farmed after it: +40% weapon, Hero's Valiance and Ravenous "
+            + "(bonus: Infernal/Celestial ArchFiend).");
+
         (string Name, Action Run)[] stages =
         {
             ("Bank", RunBank),
@@ -117,18 +177,29 @@ public class JoePrepsForUltras
             // Before Lord of Order: its day 3 fakes the Lionfang story as done for the rest of the login.
             ("13 Lords of Chaos", Run13LordsOfChaos),
             ("Lord of Order", RunLordOfOrder),
+            // Valiance and Ravenous wait for weeks of dailies: collected from the first day on.
+            ("Dailies for Valiance and Ravenous", RunRecommendedDailies),
             ("Burning Blade of Abezeth", RunUltraWeapon),
             ("Join the Legion", RunJoinLegion),
             ("Exaltia Tower", Exaltia.StoryLine),
             ("Tyndarius", RunTyndarius),
             ("Astravia", Astravia.CompleteCoreAstravia),
+            ("Forge Helms", RunForgeHelms),
             ("Forge Capes", RunForgeCapes),
             ("Shadows of War", RunShadowsOfWarAndSea),
             ("Hollowborn", Hollowborn.DawnSanctum),
             ("Verus DoomKnight", RunVerusDoomKnight),
             ("Lord of Order (new day)", RunLordOfOrder),
             ("Legion Revenant", RunLegionRevenant),
+            ("SpellCrafting and Alchemy", RunReputations),
+            ($"Level {UltraLevel}", () => ReachLevel(UltraLevel)),
             ("Lord of Order (last check)", RunLordOfOrder),
+            ("Bare minimum report", RunBareMinimumReport),
+            ("Recommended: +40% weapon", RunRecommendedWeapon),
+            ("Recommended: dailies (new day)", RunRecommendedDailies),
+            ("Recommended: Hero's Valiance", RunValiance),
+            ("Recommended: Ravenous", RunRavenous),
+            ("Bonus: Infernal/Celestial ArchFiend", RunArchFiendArmor),
             ("Final gear and report", RunFinalGearAndReport),
         };
 
@@ -203,8 +274,18 @@ public class JoePrepsForUltras
         ReachLevel(70);
         SC.GetSC(true);
         AP.GetAP(true);
-        // Scroll of Enrage needs rank 5.
-        Farm.SpellCraftingREP(5);
+    }
+
+    private void RunReputations()
+    {
+        if (Farm.FactionRank("SpellCrafting") < SpellCraftingRank)
+        {
+            Farm.Gold(MinimumGold);
+            Farm.SpellCraftingREP(SpellCraftingRank);
+        }
+        if (Farm.FactionRank("Alchemy") < AlchemyRank)
+            Farm.Gold(MinimumGold);
+        Farm.AlchemyREP(AlchemyRank, Bot.Config!.Get<bool>("AlchemyUseGold"));
     }
 
     // Xiang (13 Lords of Chaos and Lord of Order day 9) is only killed by a Healer or Dragon of Time.
@@ -246,14 +327,27 @@ public class JoePrepsForUltras
         LOO.GetLoO(true);
     }
 
-    // Each one unlocks the previous ones: Absolution -> Vainglory -> Avarice -> Penitence.
-    private void RunForgeCapes()
+    // Each one unlocks the previous ones: Forge -> Vim -> Examen -> Anima -> Pneuma.
+    private void RunForgeHelms()
     {
-        ReachLevel(UltraLevel);
-        if (QuestDone(8822))
+        ReachLevel(ForgeQuestLevel);
+        if (QuestDone(8827))
             return;
 
-        Forge.Penitence();
+        Farm.Gold(MinimumGold);
+        Forge.Pneuma();
+        EnhanceCurrentClass();
+    }
+
+    // Lament unlocks the previous ones: Absolution -> Vainglory -> Avarice -> Penitence. Forge (Cape) is on its own.
+    private void RunForgeCapes()
+    {
+        ReachLevel(ForgeQuestLevel);
+        if (QuestDone(8758) && QuestDone(8823))
+            return;
+
+        Forge.ForgeCapeEnhancement();
+        Forge.Lament();
         // Applies the capes that were just unlocked.
         EnhanceCurrentClass();
     }
@@ -295,21 +389,33 @@ public class JoePrepsForUltras
         && (item.Category == ItemCategory.Armor || IsWeapon(item))
         && DamageBoost(item) >= UltraDamageBoost;
 
-    // Worn item first, then the biggest boost in the bag or bank.
+    // Biggest boost in the bag or bank, and the worn one on a tie.
     private static InventoryItem? FindUltraDamageItem() =>
         OwnedItems()
             .Where(IsUltraDamageItem)
-            .OrderByDescending(i => i.Equipped)
-            .ThenByDescending(DamageBoost)
+            .OrderByDescending(DamageBoost)
+            .ThenByDescending(i => i.Equipped)
             .FirstOrDefault();
 
-    private static bool IsUltraDamageItemWorn() => FindUltraDamageItem()?.Equipped == true;
+    private static bool IsUltraDamageItemWorn() => OwnedItems().Any(i => i.Equipped && IsUltraDamageItem(i));
 
-    private static void EquipUltraDamageItem()
+    private static InventoryItem? FindRecommendedWeapon() =>
+        OwnedItems().FirstOrDefault(i =>
+            IsWeapon(i) && (!i.Upgrade || Core.IsMember) && DamageBoost(i) >= RecommendedDamageBoost);
+
+    private static InventoryItem? FindArchFiendArmor() =>
+        OwnedItems().FirstOrDefault(i => ArchFiendArmors.Contains(i.Name?.Trim(), StringComparer.OrdinalIgnoreCase));
+
+    private static void EquipUltraGear()
     {
         InventoryItem? item = FindUltraDamageItem();
         if (item != null && !item.Equipped)
             EquipGear(item);
+
+        // The racial armor stacks with the weapon, but must not replace an armor that is the only damage item.
+        InventoryItem? armor = FindArchFiendArmor();
+        if (armor != null && !armor.Equipped && item != null && IsWeapon(item))
+            EquipGear(armor);
     }
 
     private static void EquipGear(InventoryItem item)
@@ -334,6 +440,155 @@ public class JoePrepsForUltras
         Bot.Wait.ForTrue(() => Bot.Inventory.IsEquipped(item.ID), 20);
     }
     #endregion Weapon
+
+    #region Recommended: +40% weapon, Valiance and Ravenous
+    private void RunRecommendedWeapon()
+    {
+        if (FindRecommendedWeapon() == null)
+            SRM.BuyAllMerge("Hollowborn Reaper's Scythe");
+        EquipUltraGear();
+        EnhanceCurrentClass();
+    }
+
+    // One of each per day. CheckDaily skips the ones already done today.
+    private void RunRecommendedDailies()
+    {
+        ReachLevel(75);
+
+        // 15 Roentgenium and 2 Elders' Blood for Void Highlord, then 10 Roentgenium for quest 9559.
+        if (!QuestDone(9559) && !(HasClass(VoidHighlord) && Owned(Roentgenium) + Owned("Elders' Blood") >= 10))
+            Daily.EldersBlood();
+
+        if (!NeedsDrakathArmorQuest())
+            return;
+
+        if (Owned(ScrollFragment) < 13)
+            Daily.DagesScrollFragment();
+
+        if (MissingBlodMetals().Length > 0)
+        {
+            BLOD.UnlockMineCrafting();
+            Daily.MineCrafting(MissingBlodMetals(), 1);
+        }
+    }
+
+    // Drakath the Eternal (Valiance) is made from Drakath Armor, and 60796 is the token that buys it.
+    private static bool NeedsDrakathArmorQuest() =>
+        !QuestDone(8741)
+        && Owned("Drakath the Eternal") == 0
+        && Owned("Drakath Armor") == 0
+        && !OwnedItems().Any(i => i.ID == 60796);
+
+    // Daily metals CoreBLOD still needs (Fewest Hours: Mace, Bow and Blade). It stops the whole bot when one is missing.
+    private static string[] MissingBlodMetals()
+    {
+        // 40187 and quest 7673: the Blinding Light was already made once.
+        if (Owned("Blinding Light of Destiny") > 0 || OwnedItems().Any(i => i.ID == 40187) || QuestDone(7673))
+            return Array.Empty<string>();
+
+        return new[]
+        {
+            (Metal: "Barium", Upgraded: "Blessed Barium", Weapon: "Blade"),
+            (Metal: "Copper", Upgraded: "Celestial Copper", Weapon: "Mace"),
+            (Metal: "Silver", Upgraded: "Sanctified Silver", Weapon: "Bow"),
+        }
+            .Where(m => !new[]
+            {
+                m.Metal, m.Upgraded, $"{m.Upgraded} of Destiny",
+                $"{m.Weapon} of Destiny", $"Bright {m.Weapon} of Destiny", $"Blinding {m.Weapon} of Destiny",
+            }.Any(item => Owned(item) > 0))
+            .Select(m => m.Metal)
+            .ToArray();
+    }
+
+    private void RunValiance()
+    {
+        if (QuestDone(8741))
+            return;
+
+        ReachLevel(UltraLevel);
+        // The parts without dailies first, so that they are ready when the dailies are.
+        FCA.GetFireChampsArmor();
+        DOT.GetDoT(doExtra: false);
+
+        string[] metals = NeedsDrakathArmorQuest() ? MissingBlodMetals() : Array.Empty<string>();
+        if (metals.Length > 0)
+        {
+            Core.Logger($"Hero's Valiance waits for the Mine Crafting daily ({string.Join(", ", metals)}): run this script again tomorrow.");
+            return;
+        }
+
+        Forge.HerosValiance();
+        if (QuestDone(8741))
+            EnhanceCurrentClass();
+    }
+
+    private void RunRavenous()
+    {
+        if (QuestDone(9560))
+            return;
+
+        ReachLevel(UltraLevel);
+        if (!QuestDone(9559) && !RunFiendShardQuests())
+            return;
+
+        // Required by quest 9560.
+        Farm.BlacksmithingREP(10, Bot.Config!.Get<bool>("UseGold"));
+        Forge.Ravenous();
+        if (QuestDone(9560))
+            EnhanceCurrentClass();
+    }
+
+    private bool RunFiendShardQuests()
+    {
+        // Quest 9555 takes this item from a seasonal map, and PrimeFiendShard waits for it forever. Bought as soon as
+        // the map is open, because Void Highlord can take longer than the season.
+        bool needsCaster = !QuestDone(9555) && Owned(VoidNationCaster) == 0;
+        if (needsCaster && Core.isSeasonalMapActive("templedelve"))
+        {
+            TDM.BuyAllMerge(VoidNationCaster);
+            needsCaster = Owned(VoidNationCaster) == 0;
+        }
+
+        VHL.GetVHL();
+        if (!HasClass(VoidHighlord))
+        {
+            Core.Logger($"Ravenous waits for Void Highlord (Elders' Blood daily, {Owned(Roentgenium)} of 15 Roentgenium): "
+                + "run this script again tomorrow.");
+            return false;
+        }
+        if (needsCaster)
+        {
+            Core.Logger($"Ravenous waits for {VoidNationCaster}, sold in the seasonal map /templedelve (Nulgath's birthday).");
+            return false;
+        }
+
+        PFS.Storyline();
+        if (QuestDone(9559))
+            return true;
+
+        Core.Logger($"Ravenous waits for the last Fiend Shard quest ({Owned(Roentgenium)} of 10 Roentgenium): "
+            + "run this script again tomorrow.");
+        return false;
+    }
+
+    // Same shop as Ravenous, opened by the Fiend Shard quests. Only a bonus: one of the two is enough.
+    private void RunArchFiendArmor()
+    {
+        if (!QuestDone(9559))
+        {
+            Core.Logger("The ArchFiend armors are sold after the Fiend Shard quests: skipped for now.");
+            return;
+        }
+
+        foreach (string armor in ArchFiendArmors)
+        {
+            if (Bot.ShouldExit || FindArchFiendArmor() != null)
+                return;
+            Adv.BuyItem("fiendshard", 2411, armor);
+        }
+    }
+    #endregion Recommended: +40% weapon, Valiance and Ravenous
 
     #region Legion
     private static bool OwnsUndeadWarrior() => Core.CheckInventory(UndeadWarrior, toInv: false);
@@ -565,9 +820,22 @@ public class JoePrepsForUltras
     #endregion Stories
 
     #region Final gear and report
+    private void RunBareMinimumReport()
+    {
+        EquipGearAndHouse();
+        LogBareMinimum();
+    }
+
     private void RunFinalGearAndReport()
     {
-        EquipUltraDamageItem();
+        EquipGearAndHouse();
+        if (LogBareMinimum() & LogRecommended())
+            Core.Logger("Ultra Prep report: this account has everything recommended for every UltrasLW script.");
+    }
+
+    private void EquipGearAndHouse()
+    {
+        EquipUltraGear();
 
         InventoryItem? house = FindHouse();
         if (house != null && !IsHouseEquipped())
@@ -578,8 +846,6 @@ public class JoePrepsForUltras
             Bot.Send.Packet($"%xt%zm%equipItem%{Bot.Map.RoomID}%{house.ID}%");
             Bot.Wait.ForTrue(IsHouseEquipped, 20);
         }
-
-        LogReport();
     }
 
     private static InventoryItem? FindHouse() =>
@@ -591,7 +857,7 @@ public class JoePrepsForUltras
 
     private static bool IsHouseEquipped() => FindHouse()?.Equipped == true;
 
-    private void LogReport()
+    private bool LogBareMinimum()
     {
         List<string> missing = new();
         void Check(bool ok, string text)
@@ -605,12 +871,14 @@ public class JoePrepsForUltras
         Check(IsHouseEquipped(), FindHouse() == null ? "a house (buy one and equip it)" : "an equipped house");
         foreach (string className in new[] { LegionRevenant, "StoneCrusher", "ArchPaladin", LordOfOrderClass, "Verus DoomKnight" })
             Check(HasRank10Class(className), HasClass(className) ? $"{className} Rank 10" : className);
-        Check(Farm.FactionRank("SpellCrafting") >= 5, "SpellCrafting rank 5 (Scroll of Enrage)");
+        foreach ((string faction, int rank) in new[] { ("SpellCrafting", SpellCraftingRank), ("Alchemy", AlchemyRank) })
+            Check(Farm.FactionRank(faction) >= rank, $"{faction} rank {rank} (now {Farm.FactionRank(faction)})");
 
         foreach ((int questId, string name) in new[]
         {
-            (2937, "Awe enhancements"), (8828, "Forge Helm"), (8743, "Absolution"), (8744, "Vainglory"),
-            (8745, "Avarice"), (8822, "Penitence"),
+            (2937, "Awe enhancements"), (8828, "Forge Helm"), (8824, "Vim"), (8825, "Examen"), (8826, "Anima"),
+            (8827, "Pneuma"), (8758, "Forge Cape"), (8743, "Absolution"), (8744, "Vainglory"), (8745, "Avarice"),
+            (8822, "Penitence"), (8823, "Lament"),
         })
             Check(QuestDone(questId), name);
 
@@ -624,11 +892,11 @@ public class JoePrepsForUltras
 
         if (missing.Count == 0)
         {
-            Core.Logger("Ultra Prep report: this account is ready for every UltrasLW script.");
-            return;
+            Core.Logger("Ultra Prep report: BARE MINIMUM done. This account can run every UltrasLW script.");
+            return true;
         }
 
-        Core.Logger($"Ultra Prep report: {missing.Count} thing(s) still missing on this account:");
+        Core.Logger($"Ultra Prep report: BARE MINIMUM not done, {missing.Count} thing(s) still missing on this account:");
         foreach (string text in missing)
             Core.Logger($"  - {text}");
         if (!HasClass(LordOfOrderClass))
@@ -637,6 +905,30 @@ public class JoePrepsForUltras
             Core.Logger(Bot.Config!.Get<bool>("BuyUndeadWarrior")
                 ? "The Legion needs Undead Warrior, which was not bought: have 1,200 AC, run this script again and accept the purchase."
                 : "The Legion needs Undead Warrior (1,200 AC): enable \"Buy Undead Warrior\" to get it.");
+        return false;
+    }
+
+    private static bool LogRecommended()
+    {
+        List<string> missing = new();
+        if (FindRecommendedWeapon() == null)
+            missing.Add("a weapon with +40% damage to all");
+        if (!QuestDone(8741))
+            missing.Add("Hero's Valiance (daily locked)");
+        if (!QuestDone(9560))
+            missing.Add("Ravenous (daily locked)");
+
+        if (missing.Count == 0)
+            Core.Logger("Ultra Prep report: RECOMMENDED done.");
+        else
+        {
+            Core.Logger($"Ultra Prep report: RECOMMENDED not done, {missing.Count} thing(s) still missing on this account:");
+            foreach (string text in missing)
+                Core.Logger($"  - {text}");
+        }
+        if (FindArchFiendArmor() == null)
+            Core.Logger("Bonus not owned: Infernal/Celestial ArchFiend, sold after the Fiend Shard quests (Ravenous).");
+        return missing.Count == 0;
     }
     #endregion Final gear and report
 
